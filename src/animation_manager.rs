@@ -233,8 +233,14 @@ impl AnimationManager {
         }
 
         self.smog_system.resize(term_width, term_height);
-        self.smog_system.update(state.should_show_smog(), state.speed_multiplier, conditions, &mut rng);
-        self.smog_system.render(renderer, state.should_show_smog(), conditions.is_day)?;
+        self.smog_system.update(
+            state.should_show_smog(),
+            state.speed_multiplier,
+            conditions,
+            &mut rng,
+        );
+        self.smog_system
+            .render(renderer, state.should_show_smog(), conditions.is_day)?;
 
         Ok(())
     }

@@ -16,22 +16,26 @@ jobs:
 
     steps:
       - name: Validate version format
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          [[ "${{ inputs.version }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+          [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
             echo "Invalid version format"
             exit 1
           }
 
       - name: Download release binaries and compute hashes
+        env:
+          VERSION: ${{ inputs.version }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
 
-          VERSION="${{ inputs.version }}"
-          BASE_URL="https://github.com/${{ github.repository }}/releases/download/v$VERSION"
+          BASE_URL="https://github.com/${REPOSITORY}/releases/download/v${VERSION}"
 
           for arch in macos-amd64 macos-arm64 linux-amd64 linux-arm64; do
             echo "Fetching weathr-$arch"
-            curl -fL --retry 5 --retry-delay 5 \
+            curl --proto '=https' --tlsv1.2 -fL --retry 5 --retry-delay 5 \
               -o "weathr-$arch" "$BASE_URL/weathr-$arch"
 
             sha256sum "weathr-$arch"

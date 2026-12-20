@@ -72,11 +72,14 @@ impl Config {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        if self.location.latitude < -90.0 || self.location.latitude > 90.0 {
+        if !self.location.latitude.is_finite() || !(-90.0..=90.0).contains(&self.location.latitude)
+        {
             return Err(ConfigError::InvalidLatitude(self.location.latitude));
         }
 
-        if self.location.longitude < -180.0 || self.location.longitude > 180.0 {
+        if !self.location.longitude.is_finite()
+            || !(-180.0..=180.0).contains(&self.location.longitude)
+        {
             return Err(ConfigError::InvalidLongitude(self.location.longitude));
         }
 
@@ -295,6 +298,35 @@ longitude = 0.0
         let result = config.validate();
         assert!(result.is_err());
         assert_eq!(result.unwrap_err().kind(), "InvalidLongitude");
+    }
+
+    #[test]
+    fn test_validation_non_finite_coordinates() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let lat_cfg = Config {
+                location: Location {
+                    latitude: bad,
+                    longitude: 0.0,
+                    auto: false,
+                    hide: false,
+                    name: None,
+                },
+                ..Config::default()
+            };
+            assert_eq!(lat_cfg.validate().unwrap_err().kind(), "InvalidLatitude");
+
+            let lon_cfg = Config {
+                location: Location {
+                    latitude: 0.0,
+                    longitude: bad,
+                    auto: false,
+                    hide: false,
+                    name: None,
+                },
+                ..Config::default()
+            };
+            assert_eq!(lon_cfg.validate().unwrap_err().kind(), "InvalidLongitude");
+        }
     }
 
     #[test]

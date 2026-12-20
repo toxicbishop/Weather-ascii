@@ -27,9 +27,15 @@ const LONG_VERSION: &str = concat!(
     "Data licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
 );
 
+fn sanitize_terminal_text(msg: &str) -> String {
+    msg.chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect()
+}
+
 fn info(silent: bool, msg: &str) {
     if !silent {
-        println!("{}", msg);
+        println!("{}", sanitize_terminal_text(msg));
     }
 }
 

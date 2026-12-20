@@ -73,14 +73,20 @@ async fn detect_location_with_retry() -> Result<GeoLocation, GeolocationError> {
 
 async fn fetch_location() -> Result<GeoLocation, GeolocationError> {
     let client = reqwest::Client::builder()
+        .https_only(true)
         .timeout(Duration::from_secs(10))
         .connect_timeout(Duration::from_secs(5))
         .build()
         .map_err(|e| GeolocationError::Unreachable(NetworkError::ClientCreation(e)))?;
 
-    let response = client.get(IPINFO_URL).send().await.map_err(|e| {
-        GeolocationError::Unreachable(NetworkError::from_reqwest(e, IPINFO_URL, 10))
-    })?;
+    let response = client
+        .get(IPINFO_URL)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| {
+            GeolocationError::Unreachable(NetworkError::from_reqwest(e, IPINFO_URL, 10))
+        })?;
 
     let ip_info: IpInfoResponse = response.json().await.map_err(|e| {
         GeolocationError::Unreachable(NetworkError::from_reqwest(e, IPINFO_URL, 10))
@@ -101,6 +107,18 @@ async fn fetch_location() -> Result<GeoLocation, GeolocationError> {
         .parse::<f64>()
         .map_err(|_| GeolocationError::ParseError("Invalid longitude format".to_string()))?;
 
+    if !latitude.is_finite() || !(-90.0..=90.0).contains(&latitude) {
+        return Err(GeolocationError::ParseError(
+            "Latitude out of valid range".to_string(),
+        ));
+    }
+
+    if !longitude.is_finite() || !(-180.0..=180.0).contains(&longitude) {
+        return Err(GeolocationError::ParseError(
+            "Longitude out of valid range".to_string(),
+        ));
+    }
+
     let location = GeoLocation {
         latitude,
         longitude,
@@ -114,29 +132,48 @@ async fn fetch_location() -> Result<GeoLocation, GeolocationError> {
 
 pub async fn geocode_city(city: &str) -> Result<GeoLocation, GeolocationError> {
     let client = reqwest::Client::builder()
+        .https_only(true)
         .timeout(Duration::from_secs(10))
         .connect_timeout(Duration::from_secs(5))
         .build()
         .map_err(|e| GeolocationError::Unreachable(NetworkError::ClientCreation(e)))?;
 
-    let url = format!("{}?name={}&count=1&format=json", GEOCODING_API_URL, city);
-    let response = client.get(&url).send().await.map_err(|e| {
-        GeolocationError::Unreachable(NetworkError::from_reqwest(e, &url, 10))
-    })?;
+    let response = client
+        .get(GEOCODING_API_URL)
+        .query(&[("name", city), ("count", "1"), ("format", "json")])
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| {
+            GeolocationError::Unreachable(NetworkError::from_reqwest(e, GEOCODING_API_URL, 10))
+        })?;
 
     let geocoding_response: GeocodingResponse = response.json().await.map_err(|e| {
-        GeolocationError::Unreachable(NetworkError::from_reqwest(e, &url, 10))
+        GeolocationError::Unreachable(NetworkError::from_reqwest(e, GEOCODING_API_URL, 10))
     })?;
 
-    if let Some(results) = geocoding_response.results {
-        if let Some(first_result) = results.into_iter().next() {
-            return Ok(GeoLocation {
-                latitude: first_result.latitude,
-                longitude: first_result.longitude,
-                city: Some(first_result.name),
-            });
+    if let Some(results) = geocoding_response.results
+        && let Some(first_result) = results.into_iter().next()
+    {
+        if !first_result.latitude.is_finite()
+            || !(-90.0..=90.0).contains(&first_result.latitude)
+            || !first_result.longitude.is_finite()
+            || !(-180.0..=180.0).contains(&first_result.longitude)
+        {
+            return Err(GeolocationError::ParseError(
+                "Geocoding coordinates out of valid range".to_string(),
+            ));
         }
+
+        return Ok(GeoLocation {
+            latitude: first_result.latitude,
+            longitude: first_result.longitude,
+            city: Some(first_result.name),
+        });
     }
 
-    Err(GeolocationError::ParseError(format!("City not found: {}", city)))
+    Err(GeolocationError::ParseError(format!(
+        "City not found: {}",
+        city
+    )))
 }

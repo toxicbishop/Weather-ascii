@@ -26,11 +26,15 @@ struct CurrentAqi {
 impl OpenMeteoAqiProvider {
     pub fn new() -> Self {
         let client = reqwest::Client::builder()
+            .https_only(true)
             .timeout(Duration::from_secs(30))
             .connect_timeout(Duration::from_secs(10))
             .build()
             .unwrap_or_else(|e| {
-                eprintln!("Warning: Failed to create custom HTTP client for AQI: {}", e);
+                eprintln!(
+                    "Warning: Failed to create custom HTTP client for AQI: {}",
+                    e
+                );
                 reqwest::Client::new()
             });
 
@@ -43,9 +47,7 @@ impl OpenMeteoAqiProvider {
     fn build_url(&self, location: &WeatherLocation) -> String {
         format!(
             "{}?latitude={}&longitude={}&current=european_aqi,pm10,pm2_5,ozone",
-            self.base_url,
-            location.latitude,
-            location.longitude
+            self.base_url, location.latitude, location.longitude
         )
     }
 
@@ -59,6 +61,7 @@ impl OpenMeteoAqiProvider {
             .get(&url)
             .send()
             .await
+            .and_then(|r| r.error_for_status())
             .map_err(|e| WeatherError::Network(NetworkError::from_reqwest(e, &url, 30)))?;
 
         let data: OpenMeteoAqiResponse = response

@@ -31,7 +31,8 @@ impl Smog {
     pub fn resize(&mut self, width: u16, height: u16) {
         self.width = width;
         self.height = height;
-        self.particles.retain(|p| p.x < width as f32 && p.y < height as f32);
+        self.particles
+            .retain(|p| p.x < width as f32 && p.y < height as f32);
     }
 
     pub fn update(
@@ -47,20 +48,18 @@ impl Smog {
         }
 
         let target_particles = (self.width as usize * self.height as usize) / 80;
-        if self.particles.len() < target_particles {
-            if rng.random_bool(0.3) {
-                self.particles.push(SmogParticle {
-                    x: rng.random_range(0.0..self.width as f32),
-                    y: rng.random_range(0.0..self.height as f32),
-                    speed: rng.random_range(0.05..0.15) * speed_multiplier,
-                    char_idx: rng.random_range(0..SMOG_CHARS.len()),
-                });
-            }
+        if self.particles.len() < target_particles && rng.random_bool(0.3) {
+            self.particles.push(SmogParticle {
+                x: rng.random_range(0.0..self.width as f32),
+                y: rng.random_range(0.0..self.height as f32),
+                speed: rng.random_range(0.05..0.15) * speed_multiplier,
+                char_idx: rng.random_range(0..SMOG_CHARS.len()),
+            });
         }
 
         for p in &mut self.particles {
             p.x += p.speed;
-            
+
             if rng.random_bool(0.1) {
                 p.y += rng.random_range(-0.1..0.1);
             }
@@ -96,12 +95,7 @@ impl Smog {
 
         for p in &self.particles {
             let ch = SMOG_CHARS[p.char_idx];
-            renderer.render_char(
-                p.x as u16,
-                p.y as u16,
-                ch,
-                Color::Rgb { r, g, b },
-            )?;
+            renderer.render_char(p.x as u16, p.y as u16, ch, Color::Rgb { r, g, b })?;
         }
 
         Ok(())

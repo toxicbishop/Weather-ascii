@@ -22,10 +22,9 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 const INPUT_POLL_FPS: u64 = 60;
 
 fn generate_offline_weather(rng: &mut impl rand::Rng) -> WeatherData {
-    use chrono::{Local, Timelike};
     use rand::RngExt;
 
-    let now = Local::now();
+    let now = jiff::ZonedDateTime::now();
     let hour = now.hour();
     let is_day = (6..18).contains(&hour);
 
@@ -55,7 +54,7 @@ fn generate_offline_weather(rng: &mut impl rand::Rng) -> WeatherData {
         visibility: Some(10000.0),
         is_day,
         moon_phase: Some(0.5),
-        timestamp: now.format("%Y-%m-%dT%H:%M:%S").to_string(),
+        timestamp: now.strftime("%Y-%m-%dT%H:%M:%S").to_string(),
         hourly_forecast: None,
     }
 }
@@ -146,7 +145,7 @@ impl App {
             tokio::spawn(async move {
                 loop {
                     let weather_future = weather_client.get_current_weather(&location, &units);
-                    
+
                     if show_aqi {
                         let aqi_future = aqi_provider.get_current_aqi(&location);
                         let (weather_res, aqi_res) = tokio::join!(weather_future, aqi_future);
@@ -288,7 +287,8 @@ impl App {
             renderer.flush()?;
 
             let current_poll_fps = INPUT_POLL_FPS as f32 * self.state.speed_multiplier;
-            let current_frame_duration = Duration::from_millis((1000.0 / current_poll_fps.max(1.0)) as u64);
+            let current_frame_duration =
+                Duration::from_millis((1000.0 / current_poll_fps.max(1.0)) as u64);
 
             if event::poll(current_frame_duration)? {
                 match event::read()? {
@@ -303,11 +303,13 @@ impl App {
                             break;
                         }
                         KeyCode::Char('+') | KeyCode::Char('=') => {
-                            self.state.speed_multiplier = (self.state.speed_multiplier + 0.25).min(4.0);
+                            self.state.speed_multiplier =
+                                (self.state.speed_multiplier + 0.25).min(4.0);
                             self.state.weather_info_needs_update = true;
                         }
                         KeyCode::Char('-') => {
-                            self.state.speed_multiplier = (self.state.speed_multiplier - 0.25).max(0.25);
+                            self.state.speed_multiplier =
+                                (self.state.speed_multiplier - 0.25).max(0.25);
                             self.state.weather_info_needs_update = true;
                         }
                         _ => {}
@@ -360,7 +362,7 @@ impl App {
                     }
 
                     // Time
-                    let time_str = forecast.time.split('T').last().unwrap_or("00:00");
+                    let time_str = forecast.time.split('T').next_back().unwrap_or("00:00");
                     let time_display = format!("{:^12}", time_str);
                     renderer.render_line_colored(
                         col_x as u16,
@@ -372,10 +374,16 @@ impl App {
                     // Condition icon & Temp
                     let icon = match forecast.condition {
                         WeatherCondition::Clear => "☀",
-                        WeatherCondition::PartlyCloudy | WeatherCondition::Cloudy | WeatherCondition::Overcast => "☁",
+                        WeatherCondition::PartlyCloudy
+                        | WeatherCondition::Cloudy
+                        | WeatherCondition::Overcast => "☁",
                         WeatherCondition::Fog => "🌫",
-                        WeatherCondition::Drizzle | WeatherCondition::Rain | WeatherCondition::RainShowers => "🌧",
-                        WeatherCondition::Snow | WeatherCondition::SnowGrains | WeatherCondition::SnowShowers => "❄",
+                        WeatherCondition::Drizzle
+                        | WeatherCondition::Rain
+                        | WeatherCondition::RainShowers => "🌧",
+                        WeatherCondition::Snow
+                        | WeatherCondition::SnowGrains
+                        | WeatherCondition::SnowShowers => "❄",
                         WeatherCondition::Thunderstorm | WeatherCondition::ThunderstormHail => "🌩",
                         WeatherCondition::FreezingRain => "🌧❄",
                     };
@@ -399,7 +407,10 @@ impl App {
                     )?;
 
                     // Wind Speed
-                    let (wind_val, wind_unit) = crate::weather::format_wind_speed(forecast.wind_speed, self.state.units.wind_speed);
+                    let (wind_val, wind_unit) = crate::weather::format_wind_speed(
+                        forecast.wind_speed,
+                        self.state.units.wind_speed,
+                    );
                     let wind_str = format!("🌬 {}{}", wind_val, wind_unit);
                     let wind_display = format!("{:^12}", wind_str);
                     renderer.render_line_colored(
@@ -432,7 +443,7 @@ impl App {
         };
 
         let lines = [
-            format!(" AQI: {:.0} ({}) ", aqi.aqi, category.to_string()),
+            format!(" AQI: {:.0} ({}) ", aqi.aqi, category.as_str()),
             format!(" PM2.5: {:.0} μg/m³ ", aqi.pm2_5),
             format!(" PM10 : {:.0} μg/m³ ", aqi.pm10),
             format!(" Ozone: {:.0} μg/m³ ", aqi.ozone),

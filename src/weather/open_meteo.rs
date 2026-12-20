@@ -52,6 +52,7 @@ struct CurrentWeather {
 impl OpenMeteoProvider {
     pub fn new() -> Self {
         let client = reqwest::Client::builder()
+            .https_only(true)
             .timeout(Duration::from_secs(30))
             .connect_timeout(Duration::from_secs(10))
             .build()
@@ -122,6 +123,7 @@ impl WeatherProvider for OpenMeteoProvider {
             .get(&url)
             .send()
             .await
+            .and_then(|r| r.error_for_status())
             .map_err(|e| WeatherError::Network(NetworkError::from_reqwest(e, &url, 30)))?;
 
         let data: OpenMeteoResponse = response
@@ -131,10 +133,30 @@ impl WeatherProvider for OpenMeteoProvider {
 
         let moon_phase = Some(0.5);
 
-        let (hourly_times, hourly_temperatures, hourly_weather_codes, hourly_precipitation_probabilities, hourly_wind_speeds) = if let Some(hourly) = data.hourly {
-            let temps = hourly.temperature_2m.into_iter().map(|t| normalize_temperature(t, units.temperature)).collect();
-            let wind_speeds = hourly.wind_speed_10m.into_iter().map(|w| normalize_wind_speed(w, units.wind_speed)).collect();
-            (Some(hourly.time), Some(temps), Some(hourly.weather_code), Some(hourly.precipitation_probability), Some(wind_speeds))
+        let (
+            hourly_times,
+            hourly_temperatures,
+            hourly_weather_codes,
+            hourly_precipitation_probabilities,
+            hourly_wind_speeds,
+        ) = if let Some(hourly) = data.hourly {
+            let temps = hourly
+                .temperature_2m
+                .into_iter()
+                .map(|t| normalize_temperature(t, units.temperature))
+                .collect();
+            let wind_speeds = hourly
+                .wind_speed_10m
+                .into_iter()
+                .map(|w| normalize_wind_speed(w, units.wind_speed))
+                .collect();
+            (
+                Some(hourly.time),
+                Some(temps),
+                Some(hourly.weather_code),
+                Some(hourly.precipitation_probability),
+                Some(wind_speeds),
+            )
         } else {
             (None, None, None, None, None)
         };

@@ -116,15 +116,15 @@ impl TerminalRenderer {
         let adjusted_color = self.capabilities.adjust_color(color);
 
         for (idx, line) in lines.iter().enumerate() {
-            let row = start_row + idx as u16;
+            let row = start_row.saturating_add(idx as u16);
             if row < self.height {
                 for (char_idx, ch) in line.chars().enumerate() {
-                    let col = start_col as u16 + char_idx as u16;
+                    let col = (start_col as u16).saturating_add(char_idx as u16);
                     if col < self.width {
                         let buffer_idx = (row as usize) * (self.width as usize) + (col as usize);
                         if buffer_idx < self.buffer.len() {
                             self.buffer[buffer_idx] = Cell {
-                                character: ch,
+                                character: sanitize_char(ch),
                                 color: adjusted_color,
                             };
                         }
@@ -149,12 +149,12 @@ impl TerminalRenderer {
         let adjusted_color = self.capabilities.adjust_color(color);
 
         for (idx, ch) in text.chars().enumerate() {
-            let col = x + idx as u16;
+            let col = x.saturating_add(idx as u16);
             if col < self.width {
                 let buffer_idx = (y as usize) * (self.width as usize) + (col as usize);
                 if buffer_idx < self.buffer.len() {
                     self.buffer[buffer_idx] = Cell {
-                        character: ch,
+                        character: sanitize_char(ch),
                         color: adjusted_color,
                     };
                 }
@@ -168,7 +168,7 @@ impl TerminalRenderer {
             let buffer_idx = (y as usize) * (self.width as usize) + (x as usize);
             if buffer_idx < self.buffer.len() {
                 self.buffer[buffer_idx] = Cell {
-                    character: ch,
+                    character: sanitize_char(ch),
                     color: self.capabilities.adjust_color(color),
                 };
             }
@@ -224,6 +224,10 @@ impl TerminalRenderer {
         self.last_buffer.copy_from_slice(&self.buffer);
         Ok(())
     }
+}
+
+fn sanitize_char(ch: char) -> char {
+    if ch.is_control() { ' ' } else { ch }
 }
 
 impl Drop for TerminalRenderer {
